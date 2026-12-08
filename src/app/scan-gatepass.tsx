@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { Image } from "expo-image";
-import { useFocusEffect } from "expo-router";
+import { useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -34,7 +34,11 @@ const RED = "#d64545";
 type Phase =
   | { kind: "scanning" }
   | { kind: "checking" }
-  | { kind: "review"; code: string; preview: Extract<ScanPreview, { ok: true }> }
+  | {
+      kind: "review";
+      code: string;
+      preview: Extract<ScanPreview, { ok: true }>;
+    }
   | { kind: "result"; result: ScanResult }
   | { kind: "failed"; message: string };
 
@@ -75,7 +79,8 @@ function ResultView({
   result: ScanResult;
   onNext: () => void;
 }) {
-  const color = result.ok ? GREEN : RED;
+  // Entry: green. Exit and denied: red.
+  const color = result.ok && result.action === "enter" ? GREEN : RED;
   const icon = result.ok
     ? result.action === "enter"
       ? "log-in"
@@ -87,9 +92,11 @@ function ResultView({
       <View style={[styles.banner, { backgroundColor: color }]}>
         <Ionicons name={icon} size={64} color="#ffffff" />
         <ThemedText type="subtitle" style={styles.bannerTitle}>
-          {result.ok ? "Access granted" : "Access denied"}
+          {result.ok ? headline(result) : "Access denied"}
         </ThemedText>
-        <ThemedText style={styles.bannerText}>{headline(result)}</ThemedText>
+        {result.ok ? null : (
+          <ThemedText style={styles.bannerText}>{headline(result)}</ThemedText>
+        )}
       </View>
 
       <ThemedView type="backgroundElement" style={styles.card}>
@@ -158,83 +165,86 @@ function ReviewView({
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.background }}>
-    <ScrollView contentContainerStyle={styles.resultWrap}>
-      <ThemedText style={styles.reviewTitle}>Verify Visitor ID</ThemedText>
-      <ThemedText themeColor="textSecondary" style={{ textAlign: "center" }}>
-        First entry. Check that the ID matches the person at the gate.
-      </ThemedText>
-
-      <ThemedView type="backgroundElement" style={styles.card}>
-        <ThemedText type="small" themeColor="textSecondary">
-          Submitted ID
+      <ScrollView contentContainerStyle={styles.resultWrap}>
+        <ThemedText style={styles.reviewTitle}>Verify Visitor ID</ThemedText>
+        <ThemedText themeColor="textSecondary" style={{ textAlign: "center" }}>
+          First entry. Check that the ID matches the person at the gate.
         </ThemedText>
-        <View style={styles.idFrame}>
-          {url && headers && !imageFailed ? (
-            <Image
-              source={{ uri: url, headers }}
-              style={StyleSheet.absoluteFill}
-              contentFit="contain"
-              onError={() => setImageFailed(true)}
-            />
-          ) : url && !headers ? (
-            <ActivityIndicator />
-          ) : (
-            <View style={styles.idEmpty}>
-              <Ionicons name="id-card-outline" size={40} color="#888888" />
+
+        <ThemedView type="backgroundElement" style={styles.card}>
+          <ThemedText type="small" themeColor="textSecondary">
+            Submitted ID
+          </ThemedText>
+          <View style={styles.idFrame}>
+            {url && headers && !imageFailed ? (
+              <Image
+                source={{ uri: url, headers }}
+                style={StyleSheet.absoluteFill}
+                contentFit="contain"
+                onError={() => setImageFailed(true)}
+              />
+            ) : url && !headers ? (
+              <ActivityIndicator />
+            ) : (
+              <View style={styles.idEmpty}>
+                <Ionicons name="id-card-outline" size={40} color="#888888" />
+                <ThemedText type="small" themeColor="textSecondary">
+                  {imageFailed
+                    ? "Could not load the ID image"
+                    : "No ID image on file"}
+                </ThemedText>
+              </View>
+            )}
+          </View>
+        </ThemedView>
+
+        <ThemedView type="backgroundElement" style={styles.card}>
+          {preview.visitorName ? (
+            <View style={{ gap: 2 }}>
               <ThemedText type="small" themeColor="textSecondary">
-                {imageFailed ? "Could not load the ID image" : "No ID image on file"}
+                Visitor
+              </ThemedText>
+              <ThemedText
+                type="smallBold"
+                style={{ fontSize: 20, lineHeight: 28 }}
+              >
+                {preview.visitorName}
               </ThemedText>
             </View>
-          )}
-        </View>
-      </ThemedView>
+          ) : null}
+          {preview.hostName ? (
+            <View style={{ gap: 2 }}>
+              <ThemedText type="small" themeColor="textSecondary">
+                Visiting
+              </ThemedText>
+              <ThemedText>
+                {preview.hostName}
+                {preview.unitNo ? ` · Unit ${preview.unitNo}` : ""}
+              </ThemedText>
+            </View>
+          ) : null}
+          {preview.purpose ? (
+            <View style={{ gap: 2 }}>
+              <ThemedText type="small" themeColor="textSecondary">
+                Purpose of visit
+              </ThemedText>
+              <ThemedText>{preview.purpose}</ThemedText>
+            </View>
+          ) : null}
+        </ThemedView>
+      </ScrollView>
 
-      <ThemedView type="backgroundElement" style={styles.card}>
-        {preview.visitorName ? (
-          <View style={{ gap: 2 }}>
-            <ThemedText type="small" themeColor="textSecondary">
-              Visitor
-            </ThemedText>
-            <ThemedText
-              type="smallBold"
-              style={{ fontSize: 20, lineHeight: 28 }}
-            >
-              {preview.visitorName}
-            </ThemedText>
-          </View>
-        ) : null}
-        {preview.hostName ? (
-          <View style={{ gap: 2 }}>
-            <ThemedText type="small" themeColor="textSecondary">
-              Visiting
-            </ThemedText>
-            <ThemedText>
-              {preview.hostName}
-              {preview.unitNo ? ` · Unit ${preview.unitNo}` : ""}
-            </ThemedText>
-          </View>
-        ) : null}
-        {preview.purpose ? (
-          <View style={{ gap: 2 }}>
-            <ThemedText type="small" themeColor="textSecondary">
-              Purpose of visit
-            </ThemedText>
-            <ThemedText>{preview.purpose}</ThemedText>
-          </View>
-        ) : null}
-      </ThemedView>
-
-    </ScrollView>
-
-    <View style={[styles.actions, { borderTopColor: theme.backgroundSelected }]}>
-      <AppButton
-        variant="brand"
-        icon="checkmark"
-        title="Let them in"
-        onPress={onAllow}
-      />
-      <AppButton variant="danger" title="Do not allow" onPress={onDeny} />
-    </View>
+      <View
+        style={[styles.actions, { borderTopColor: theme.backgroundSelected }]}
+      >
+        <AppButton
+          variant="brand"
+          icon="checkmark"
+          title="Let them in"
+          onPress={onAllow}
+        />
+        <AppButton variant="danger" title="Do not allow" onPress={onDeny} />
+      </View>
     </View>
   );
 }
@@ -246,6 +256,21 @@ function Scanner() {
   const [focused, setFocused] = useState(true);
   const [manual, setManual] = useState("");
   const busy = useRef(false);
+
+  // An entry log row was tapped: put its code in the box, ready to check.
+  // `n` changes on every tap so tapping the same row again still works.
+  const { code: sentCode, n: sentAt } = useLocalSearchParams<{
+    code?: string;
+    n?: string;
+  }>();
+  const phaseKind = phase.kind;
+  useEffect(() => {
+    if (!sentCode || phaseKind === "checking") return;
+    busy.current = false;
+    setManual(sentCode);
+    setPhase({ kind: "scanning" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sentCode, sentAt]);
 
   useFocusEffect(
     useCallback(() => {
@@ -389,7 +414,10 @@ function Scanner() {
             autoCorrect={false}
             placeholder="XXXX-XXXX"
             placeholderTextColor="#888888"
-            style={[styles.input, { color: "#000000", backgroundColor: "#ffffff" }]}
+            style={[
+              styles.input,
+              { color: "#000000", backgroundColor: "#ffffff" },
+            ]}
           />
           <AppButton
             variant="brand"
@@ -440,11 +468,40 @@ const styles = StyleSheet.create({
     borderRadius: 28,
     overflow: "hidden",
   },
-  corner: { position: "absolute", width: 44, height: 44, borderColor: Brand.bracket },
-  tl: { top: -4, left: -4, borderTopWidth: 6, borderLeftWidth: 6, borderTopLeftRadius: 28 },
-  tr: { top: -4, right: -4, borderTopWidth: 6, borderRightWidth: 6, borderTopRightRadius: 28 },
-  bl: { bottom: -4, left: -4, borderBottomWidth: 6, borderLeftWidth: 6, borderBottomLeftRadius: 28 },
-  br: { bottom: -4, right: -4, borderBottomWidth: 6, borderRightWidth: 6, borderBottomRightRadius: 28 },
+  corner: {
+    position: "absolute",
+    width: 44,
+    height: 44,
+    borderColor: Brand.bracket,
+  },
+  tl: {
+    top: -4,
+    left: -4,
+    borderTopWidth: 6,
+    borderLeftWidth: 6,
+    borderTopLeftRadius: 28,
+  },
+  tr: {
+    top: -4,
+    right: -4,
+    borderTopWidth: 6,
+    borderRightWidth: 6,
+    borderTopRightRadius: 28,
+  },
+  bl: {
+    bottom: -4,
+    left: -4,
+    borderBottomWidth: 6,
+    borderLeftWidth: 6,
+    borderBottomLeftRadius: 28,
+  },
+  br: {
+    bottom: -4,
+    right: -4,
+    borderBottomWidth: 6,
+    borderRightWidth: 6,
+    borderBottomRightRadius: 28,
+  },
   manual: { padding: Spacing.three, gap: Spacing.two },
   manualRow: { flexDirection: "row", alignItems: "center", gap: Spacing.two },
   input: {

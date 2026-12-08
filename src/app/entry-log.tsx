@@ -1,6 +1,13 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
-import { ActivityIndicator, FlatList, StyleSheet, View } from "react-native";
+import { useRouter } from "expo-router";
+import {
+  ActivityIndicator,
+  FlatList,
+  Pressable,
+  StyleSheet,
+  View,
+} from "react-native";
 
 import { AppButton } from "@/components/app-button";
 import { RoleGuard } from "@/components/role-guard";
@@ -11,17 +18,29 @@ import { fetchEntryLog, type EntryEvent } from "@/data/scan";
 import { useFocusList } from "@/hooks/use-focus-list";
 import { useTheme } from "@/hooks/use-theme";
 
+const formatTime = (iso: string) =>
+  new Date(iso).toLocaleTimeString(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+
+const today = () =>
+  new Date().toLocaleDateString(undefined, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+
 function EventRow({ event }: { event: EntryEvent }) {
   const theme = useTheme();
+  const router = useRouter();
   const entering = event.kind === "enter";
+  const code = event.code;
 
-  return (
-    <View
-      style={[
-        styles.row,
-        { backgroundColor: theme.background, borderColor: theme.backgroundSelected },
-      ]}
-    >
+  // A row with a live code can be tapped to put that code in the scanner's box.
+  // Expired passes have no code any more, so those rows are plain.
+  const content = (
+    <>
       {event.photoUrl ? (
         <Image source={{ uri: event.photoUrl }} style={styles.avatar} />
       ) : (
@@ -31,11 +50,26 @@ function EventRow({ event }: { event: EntryEvent }) {
       )}
       <View style={{ flex: 1 }}>
         <ThemedText type="smallBold">{event.visitorName}</ThemedText>
+        <ThemedText type="small" themeColor="textSecondary">
+          {event.unitNo ? `${event.unitNo} · ` : ""}
+          {formatTime(event.at)}
+        </ThemedText>
+        {event.contact ? (
+          <ThemedText type="small" themeColor="textSecondary">
+            {event.contact}
+          </ThemedText>
+        ) : null}
         <ThemedText type="small">
           Code:{" "}
-          <ThemedText type="smallBold" style={styles.code}>
-            {event.code}
-          </ThemedText>
+          {code ? (
+            <ThemedText type="smallBold" style={styles.code}>
+              {code}
+            </ThemedText>
+          ) : (
+            <ThemedText type="small" themeColor="textSecondary">
+              Expired
+            </ThemedText>
+          )}
         </ThemedText>
       </View>
       <View style={[styles.pill, { backgroundColor: entering ? Brand.green : Brand.red }]}>
@@ -43,7 +77,33 @@ function EventRow({ event }: { event: EntryEvent }) {
           {entering ? "Enter" : "Exit"}
         </ThemedText>
       </View>
-    </View>
+    </>
+  );
+
+  const rowStyle = [
+    styles.row,
+    { backgroundColor: theme.background, borderColor: theme.backgroundSelected },
+  ];
+
+  if (!code) return <View style={rowStyle}>{content}</View>;
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Use code ${code} in the scanner`}
+      onPress={() =>
+        router.navigate({
+          pathname: "/scan-gatepass",
+          params: { code, n: String(Date.now()) },
+        })
+      }
+      style={({ pressed }) => [
+        rowStyle,
+        pressed && { backgroundColor: theme.backgroundSelected },
+      ]}
+    >
+      {content}
+    </Pressable>
   );
 }
 
@@ -71,7 +131,7 @@ function EntryLog() {
     return (
       <ThemedView style={styles.middle}>
         <ThemedText type="subtitle" style={styles.emptyTitle}>
-          No entries yet
+          No entries today
         </ThemedText>
         <ThemedText themeColor="textSecondary" style={{ textAlign: "center" }}>
           Entries and exits show up here after a gatepass is scanned.
@@ -83,6 +143,9 @@ function EntryLog() {
     <View style={styles.page}>
       <View style={styles.panel}>
         <ThemedText style={styles.heading}>Entry Log</ThemedText>
+        <ThemedText type="small" style={styles.sub}>
+          Today, {today()}. Tap a row to use its code in the scanner.
+        </ThemedText>
         <FlatList
           data={items}
           keyExtractor={(e) => e.id}
@@ -130,6 +193,12 @@ const styles = StyleSheet.create({
     textAlign: "center",
     paddingVertical: Spacing.three,
     color: "#000000",
+  },
+  sub: {
+    textAlign: "center",
+    color: "#60646C",
+    paddingHorizontal: Spacing.three,
+    paddingBottom: Spacing.three,
   },
   list: { padding: Spacing.three, paddingTop: 0, gap: Spacing.three },
   row: {

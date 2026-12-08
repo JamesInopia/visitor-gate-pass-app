@@ -32,16 +32,27 @@ export type EntryEvent = {
   kind: "enter" | "exit";
   at: string;
   visitorName: string;
-  code: string;
+  contact: string | null;
+  unitNo: string | null;
+  // null once the pass has expired: the code no longer exists.
+  code: string | null;
   photoUrl?: string;
 };
 
 // `confirmed` is true when the admin checked the ID and let the visitor in. The server
 // refuses to record a first entry without it; exits and re-entries do not need it.
-export const scanGatepass = (
+export async function scanGatepass(
   code: string,
   confirmed = false,
-): Promise<ScanResult> => post<ScanResult>("/api/scan", { code, confirmed });
+): Promise<ScanResult> {
+  const result = await post<ScanResult>("/api/scan/record", { code, confirmed });
+  // A recorded entry always carries the time it was recorded. An answer without
+  // one came from an out-of-date server that only looked the pass up, so do not
+  // tell the guard that access was granted.
+  if (result.ok && !result.at)
+    throw Object.assign(new Error("stale_server"), { code: "stale_server" });
+  return result;
+}
 
 export const fetchEntryLog = (): Promise<EntryEvent[]> =>
   get<EntryEvent[]>("/api/entry-log");

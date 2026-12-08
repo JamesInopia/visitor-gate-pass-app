@@ -1,3 +1,5 @@
+import { Ionicons } from "@expo/vector-icons";
+import { Image } from "expo-image";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -20,19 +22,13 @@ import {
 } from "@/data/tenant-applications";
 import { useProfile, useRefreshProfile } from "@/hooks/use-profile";
 import { useTheme } from "@/hooks/use-theme";
+import { pickIdPhoto, type IdPhoto } from "@/lib/pick-id-photo";
 
 type Load = "loading" | "error" | "ready";
 
 const validEmail = (s: string) => /^\S+@\S+\.\S+$/.test(s);
 // Room numbers look like "Unit 1001". The server fills in "Unit " if it is left out.
 const validUnit = (s: string) => /\d/.test(s);
-
-const formatDate = (iso: string) =>
-  new Date(iso).toLocaleDateString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
 
 // Includes the HTTP status so a failing backend is easy to spot.
 function loadProblem(e: unknown) {
@@ -70,6 +66,7 @@ export function BecomeTenantSheet({ onClose }: { onClose: () => void }) {
   const [fullName, setFullName] = useState(profile.name ?? "");
   const [email, setEmail] = useState(profile.email ?? "");
   const [unitNo, setUnitNo] = useState("");
+  const [idPhoto, setIdPhoto] = useState<IdPhoto | null>(null);
   const [saving, setSaving] = useState(false);
   const prefilled = useRef(false);
 
@@ -104,15 +101,32 @@ export function BecomeTenantSheet({ onClose }: { onClose: () => void }) {
   const valid =
     fullName.trim().length >= 2 &&
     validEmail(email.trim()) &&
-    validUnit(unitNo.trim());
+    validUnit(unitNo.trim()) &&
+    idPhoto !== null;
+
+  async function choosePhoto(source: "camera" | "library") {
+    setProblem("");
+    try {
+      const photo = await pickIdPhoto(source);
+      if (photo) setIdPhoto(photo);
+    } catch (e) {
+      setProblem(
+        e instanceof Error && e.message === "camera-denied"
+          ? "Allow camera access in your phone settings to take a photo."
+          : "Could not open the photo. Try again.",
+      );
+    }
+  }
 
   function submit() {
+    if (!idPhoto) return;
     setSaving(true);
     setProblem("");
     createTenantApplication({
       fullName: fullName.trim(),
       email: email.trim(),
       unitNo: unitNo.trim(),
+      idImage: idPhoto,
     })
       .then((created) => {
         setLatest(created);
@@ -165,20 +179,15 @@ export function BecomeTenantSheet({ onClose }: { onClose: () => void }) {
         <ThemedText type="subtitle">Request sent</ThemedText>
         <ThemedView
           type="backgroundElement"
-          style={{ borderRadius: 12, padding: Spacing.three, gap: Spacing.three }}
+          style={{ borderRadius: 12, padding: Spacing.three, gap: Spacing.one }}
         >
+          <ThemedText type="small" themeColor="textSecondary">
+            Status
+          </ThemedText>
           <ThemedText type="smallBold" style={{ color: "#c78a00" }}>
             Waiting for admin approval
           </ThemedText>
-          <Detail label="Full name" value={latest.fullName} />
-          <Detail label="Email" value={latest.email} />
-          <Detail label="Room number" value={latest.unitNo} />
-          <Detail label="Sent" value={formatDate(latest.requestedAt)} />
         </ThemedView>
-        <ThemedText themeColor="textSecondary">
-          You will become a tenant once an admin approves this. Check back here
-          any time.
-        </ThemedText>
         <View style={{ flexDirection: "row", gap: Spacing.three }}>
           <View style={{ flex: 1 }}>
             <AppButton title="Close" variant="outline" onPress={onClose} />
@@ -211,8 +220,8 @@ export function BecomeTenantSheet({ onClose }: { onClose: () => void }) {
       <View style={{ gap: Spacing.three }}>
         <ThemedText type="subtitle">Become a tenant</ThemedText>
         <ThemedText themeColor="textSecondary">
-          Fill this in and an admin will review it. You keep your visitor
-          account until it is approved.
+          Fill this in and add a photo of your ID. An admin will review it. You
+          keep your visitor account until it is approved.
         </ThemedText>
 
         {latest?.status === "rejected" && (
@@ -281,6 +290,58 @@ export function BecomeTenantSheet({ onClose }: { onClose: () => void }) {
           />
         </View>
 
+        <View style={{ gap: Spacing.two }}>
+          <ThemedText type="small">Photo of your ID</ThemedText>
+          {idPhoto ? (
+            <Image
+              source={{ uri: idPhoto.uri }}
+              contentFit="cover"
+              accessibilityLabel="Photo of your ID"
+              style={{ width: "100%", height: 180, borderRadius: Spacing.two }}
+            />
+          ) : (
+            <View
+              style={{
+                height: 120,
+                borderRadius: Spacing.two,
+                borderWidth: 1,
+                borderStyle: "dashed",
+                borderColor: theme.textSecondary,
+                alignItems: "center",
+                justifyContent: "center",
+                gap: Spacing.one,
+              }}
+            >
+              <Ionicons
+                name="card-outline"
+                size={32}
+                color={theme.textSecondary}
+              />
+              <ThemedText type="small" themeColor="textSecondary">
+                No photo yet
+              </ThemedText>
+            </View>
+          )}
+          <View style={{ flexDirection: "row", gap: Spacing.three }}>
+            <View style={{ flex: 1 }}>
+              <AppButton
+                title={idPhoto ? "Retake" : "Take photo"}
+                variant="outline"
+                onPress={() => choosePhoto("camera")}
+                disabled={saving}
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <AppButton
+                title={idPhoto ? "Choose another" : "Upload photo"}
+                variant="outline"
+                onPress={() => choosePhoto("library")}
+                disabled={saving}
+              />
+            </View>
+          </View>
+        </View>
+
         {problem !== "" && (
           <ThemedText type="small" style={{ color: "#d64545" }}>
             {problem}
@@ -334,16 +395,5 @@ export function BecomeTenantSheet({ onClose }: { onClose: () => void }) {
         </ScrollView>
       </View>
     </KeyboardAvoidingView>
-  );
-}
-
-function Detail({ label, value }: { label: string; value: string }) {
-  return (
-    <View style={{ gap: 2 }}>
-      <ThemedText type="small" themeColor="textSecondary">
-        {label}
-      </ThemedText>
-      <ThemedText>{value}</ThemedText>
-    </View>
   );
 }

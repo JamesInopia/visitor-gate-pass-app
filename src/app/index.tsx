@@ -8,39 +8,28 @@ import {
   UpcomingGatepassCard,
 } from "@/components/home-cards";
 import { NoticeList } from "@/components/notice-list";
-import { RoleGuard } from "@/components/role-guard";
+import { ThemedView } from "@/components/themed-view";
 import { MaxContentWidth, Spacing } from "@/constants/theme";
 import { useProfile } from "@/hooks/use-profile";
-import { useTheme } from "@/hooks/use-theme";
-
-function Home() {
-  const profile = useProfile();
-  const theme = useTheme();
-
-  return (
-    <ScrollView
-      style={{ backgroundColor: theme.background }}
-      contentContainerStyle={styles.content}
-    >
-      <ProfileCard profile={profile} />
-      {profile.role === "visitor" && (
-        <>
-          <NoticeList />
-          <GatepassStatusCard />
-        </>
-      )}
-      {profile.role === "tenant" && <IncomingRequestsCard />}
-      {profile.role === "tenant" && <ActiveGatepassCard />}
-      {profile.role === "tenant" && <UpcomingGatepassCard />}
-    </ScrollView>
-  );
-}
 
 export default function HomeScreen() {
+  const profile = useProfile();
+
   return (
-    <RoleGuard route="index">
-      <Home />
-    </RoleGuard>
+    <ThemedView style={{ flex: 1 }}>
+      <ScrollView contentContainerStyle={styles.content}>
+        {profile.role === "visitor" && <NoticeList />}
+        <ProfileCard profile={profile} />
+        {profile.role === "visitor" && <GatepassStatusCard />}
+        {profile.role === "tenant" && (
+          <>
+            <IncomingRequestsCard />
+            <ActiveGatepassCard />
+            <UpcomingGatepassCard />
+          </>
+        )}
+      </ScrollView>
+    </ThemedView>
   );
 }
 

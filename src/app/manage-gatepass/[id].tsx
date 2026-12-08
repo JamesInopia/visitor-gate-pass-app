@@ -150,21 +150,31 @@ export default function IncomingRequestDetailScreen() {
       action === "cancel"
         ? deleteRequest(id).then(goBack)
         : expireRequest(id).then((row) => {
-            if (describeForTenant(row).phase === "active")
-              throw new Error("still-active");
-            setRequest(row);
+            // The server answered OK, so the pass is expired. Its expiry time is
+            // "now" on the server's clock, which can be a moment ahead of this
+            // phone's clock, so never re-check it against the phone: clamp it.
+            const expired = row.pass
+              ? {
+                  ...row,
+                  pass: {
+                    ...row.pass,
+                    expiresAt: new Date(
+                      Math.min(Date.now(), new Date(row.pass.expiresAt).getTime()),
+                    ).toISOString(),
+                  },
+                }
+              : row;
+            setRequest(expired);
             setEnding(null);
             setSending(false);
           });
     done.catch((e) => {
       setProblem(
-        (e as Error).message === "still-active"
-          ? "The server did not expire this gatepass. Try again."
-          : problemFor(
-              e,
-              undefined,
-              "This gatepass was already changed. Go back to refresh the list.",
-            ),
+        problemFor(
+          e,
+          undefined,
+          "This gatepass was already changed. Go back to refresh the list.",
+        ),
       );
       setSending(false);
       setEnding(null);

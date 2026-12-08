@@ -10,6 +10,8 @@ export function problemFor(
     return "We could not find a tenant with that name and unit. Check the details and try again.";
   if (code === "needs_review")
     return "This is the visitor's first entry. Check their ID and let them in from the review screen.";
+  if (code === "stale_server")
+    return "The server is out of date and did not record this entry. Nothing was recorded.";
   if (code === "visit_date_passed")
     return "That visit date has already passed.";
 

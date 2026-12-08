@@ -23,7 +23,7 @@ export const TABS: {
   { route: "manage-gatepass", title: "Manage Requests", icon: "ticket-outline" },
   { route: "manage-history", title: "History", icon: "time-outline" },
   { route: "scan-gatepass", title: "Scan Gatepass", icon: "qr-code-outline" },
-  { route: "entry-log", title: "Visitor Log", icon: "log-in-outline" },
+  { route: "entry-log", title: "Entry Log", icon: "log-in-outline" },
 ];
 
 export const ROLE_ROUTES: Record<Role, TabRoute[]> = {
